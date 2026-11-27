@@ -13,7 +13,7 @@ SmartGuard AI is an Android device health and predictive maintenance project for
 | React Native SVG | 15.12.1 |
 | AsyncStorage | 2.2.0 for the optional local demo profile |
 | Java and Gradle | JDK 17 and wrapper 8.14.3 |
-| Android | Minimum API 24, compile/target API 36, Build Tools 36.0.0 and 35.0.0, NDK 27.1.12297006 |
+| Android | Minimum API 24, compile/target API 36, Build Tools 36.0.0 and 35.0.0, NDK 27.1.12297006, CMake 3.22.1 |
 | SQLite | Android platform SQLite with a Java schema helper, reserved for a later milestone |
 
 The custom device bridge uses the React Native legacy native module interface with Hermes. Kotlin files handle the standard Android application and activity bootstrap.
@@ -49,7 +49,7 @@ Battery, memory and storage history charts, historical records, notifications an
 ## Windows setup
 
 1. Install Git, Node.js 22 LTS, JDK 17, Android Studio, and optionally VS Code.
-2. In Android Studio SDK Manager, install Android SDK Platform 36, Android SDK Build-Tools 36.0.0 and 35.0.0, Android SDK Platform-Tools, and NDK (Side by side) 27.1.12297006. For an emulator, install Android Emulator and create an API 36 AVD in Device Manager.
+2. In Android Studio SDK Manager, install Android SDK Platform 36, Android SDK Build-Tools 36.0.0 and 35.0.0, Android SDK Platform-Tools, NDK (Side by side) 27.1.12297006, and CMake 3.22.1. For an emulator, install Android Emulator and create an API 36 AVD in Device Manager.
 3. Set `JAVA_HOME` to your JDK 17 installation and `ANDROID_HOME` to the SDK location shown in Android Studio, normally `%LOCALAPPDATA%\Android\Sdk`. Add `%JAVA_HOME%\bin` and `%ANDROID_HOME%\platform-tools` to your Windows Path. In Android Studio select JDK 17 under the Gradle JDK setting.
 4. Open PowerShell from the project root and run:
 
@@ -97,6 +97,10 @@ adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
 The debug APK uses Metro. For a self-contained **local demonstration** APK, run `.\gradlew.bat :app:assembleRelease` inside `android`. The output is `android\app\build\outputs\apk\release\app-release.apk`, signed with the local Android debug key. Configure separate production signing before distribution.
+
+## Cloud verification
+
+A clean `npm ci`, ESLint, TypeScript, six Jest tests, and Metro development and production bundling passed. The Android build needs access to `repo.reactnative.dev`, the Maven Central redirect destination for React Native and Hermes Android binaries. The cloud proxy denied access to that host during the build. Validate installation, navigation and actual sensor readings on an emulator or physical phone after building the APK.
 
 ## Layout
 
