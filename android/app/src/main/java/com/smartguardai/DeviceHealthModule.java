@@ -7,6 +7,13 @@ import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.PowerManager;
+import android.content.pm.FeatureInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraCharacteristics;
+import android.view.WindowManager;
+import com.facebook.react.bridge.WritableArray;
 import android.os.StatFs;
 import com.facebook.react.bridge.Arguments;
 import com.facebook.react.bridge.Promise;
@@ -28,7 +35,13 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
     @ReactMethod
     public void read(Promise promise) {
         try {
-            Context context = getReactApplicationContext();
+            promise.resolve(snapshot(getReactApplicationContext()));
+        } catch (RuntimeException failure) {
+            promise.reject("DEVICE_READ_FAILED", "Android could not read device measurements.", failure);
+        }
+    }
+
+    static WritableMap snapshot(Context context) {
             WritableMap result = Arguments.createMap();
             Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (battery != null && battery.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) {
@@ -58,9 +71,94 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
             result.putString("manufacturer", Build.MANUFACTURER);
             result.putString("model", Build.MODEL);
             result.putString("android", Build.VERSION.RELEASE);
+            result.putDouble("timestamp", System.currentTimeMillis());
+            BatteryManager manager = context.getSystemService(BatteryManager.class);
+            if (manager != null) {
+                batteryProperty(result, manager, "currentUa", BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+                batteryProperty(result, manager, "averageCurrentUa", BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
+                batteryProperty(result, manager, "chargeCounterUah", BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+            }
+            new HealthHistoryDatabase(context).recordAndClose(result);
+            return result;
+    }
+
+    private static void batteryProperty(WritableMap result, BatteryManager manager, String key, int property) {
+        int value = manager.getIntProperty(property);
+        if (value != Integer.MIN_VALUE) result.putInt(key, value);
+    }
+
+    @ReactMethod
+    public void identify(Promise promise) {
+        try {
+            Context context = getReactApplicationContext();
+            WritableMap result = Arguments.createMap();
+            result.putString("manufacturer", Build.MANUFACTURER);
+            result.putString("brand", Build.BRAND);
+            result.putString("model", Build.MODEL);
+            result.putString("device", Build.DEVICE);
+            result.putString("product", Build.PRODUCT);
+            result.putString("board", Build.BOARD);
+            result.putString("hardware", Build.HARDWARE);
+            result.putString("android", Build.VERSION.RELEASE);
+            result.putInt("api", Build.VERSION.SDK_INT);
+            result.putString("fingerprint", Build.FINGERPRINT);
+            result.putString("securityPatch", Build.VERSION.SECURITY_PATCH);
+            result.putString("buildTags", Build.TAGS);
+            if (Build.VERSION.SDK_INT >= 31) {
+                result.putString("socManufacturer", Build.SOC_MANUFACTURER);
+                result.putString("socModel", Build.SOC_MODEL);
+            }
+            WritableArray abis = Arguments.createArray();
+            for (String abi : Build.SUPPORTED_ABIS) abis.pushString(abi);
+            result.putArray("abis", abis);
+            result.putInt("cores", Runtime.getRuntime().availableProcessors());
+            ActivityManager activity = context.getSystemService(ActivityManager.class);
+            if (activity != null) {
+                ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+                activity.getMemoryInfo(memory);
+                if (memory.totalMem > 0) result.putDouble("ramTotal", memory.totalMem);
+            }
+            result.putDouble("storageTotal", new StatFs(context.getFilesDir().getAbsolutePath()).getTotalBytes());
+            result.putInt("density", context.getResources().getDisplayMetrics().densityDpi);
+            WindowManager windows = context.getSystemService(WindowManager.class);
+            if (windows != null) {
+                android.view.Display display = windows.getDefaultDisplay();
+                android.view.Display.Mode mode = display.getMode();
+                result.putInt("width", Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
+                result.putInt("height", Math.max(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
+                result.putDouble("refreshRate", mode.getRefreshRate());
+            }
+            WritableArray features = Arguments.createArray();
+            for (FeatureInfo feature : context.getPackageManager().getSystemAvailableFeatures()) {
+                if (feature.name != null) features.pushString(feature.name);
+            }
+            result.putArray("features", features);
+            SensorManager sensors = context.getSystemService(SensorManager.class);
+            if (sensors != null) {
+                WritableArray available = Arguments.createArray();
+                for (Sensor sensor : sensors.getSensorList(Sensor.TYPE_ALL)) available.pushString(sensor.getName());
+                result.putArray("sensors", available);
+            }
+            CameraManager cameras = context.getSystemService(CameraManager.class);
+            if (cameras != null) {
+                try {
+                    WritableArray available = Arguments.createArray();
+                    for (String id : cameras.getCameraIdList()) {
+                        CameraCharacteristics info = cameras.getCameraCharacteristics(id);
+                        Integer facing = info.get(CameraCharacteristics.LENS_FACING);
+                        android.util.Size size = info.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE);
+                        String lens = facing == null ? "Unknown lens" : facing == CameraCharacteristics.LENS_FACING_FRONT
+                            ? "Front" : facing == CameraCharacteristics.LENS_FACING_BACK ? "Rear" : "External";
+                        available.pushString(lens + (size == null ? "" : " · " + size.getWidth() + "×" + size.getHeight()));
+                    }
+                    result.putArray("cameras", available);
+                } catch (android.hardware.camera2.CameraAccessException | SecurityException ignored) {
+                    // This firmware does not expose camera characteristics to this app.
+                }
+            }
             promise.resolve(result);
         } catch (RuntimeException failure) {
-            promise.reject("DEVICE_READ_FAILED", "Android could not read device measurements.", failure);
+            promise.reject("IDENTIFICATION_FAILED", "Android could not identify this device.", failure);
         }
     }
 

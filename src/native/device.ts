@@ -47,3 +47,11 @@ export function bytes(value?: number) {
 export function used(total?: number, free?: number) {
   return total === undefined || free === undefined ? undefined : total - free;
 }
+
+export const deviceBridge = () => {
+  const bridge = NativeModules.DeviceHealth;
+  if (!bridge) {
+    throw new Error('This feature requires the SmartGuard Android build.');
+  }
+  return bridge;
+};
