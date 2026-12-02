@@ -1,6 +1,10 @@
 import { NativeModules } from 'react-native';
 
 export type Measurements = {
+  timestamp?: number;
+  currentUa?: number;
+  averageCurrentUa?: number;
+  chargeCounterUah?: number;
   batteryPercent?: number;
   temperature?: number;
   voltage?: number;

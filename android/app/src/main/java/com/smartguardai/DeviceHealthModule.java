@@ -35,7 +35,10 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
     @ReactMethod
     public void read(Promise promise) {
         try {
-            promise.resolve(snapshot(getReactApplicationContext()));
+            Context context = getReactApplicationContext();
+            WritableMap result = snapshot(context);
+            HealthSamplingJob.postLatest(context);
+            promise.resolve(result);
         } catch (RuntimeException failure) {
             promise.reject("DEVICE_READ_FAILED", "Android could not read device measurements.", failure);
         }
@@ -80,6 +83,45 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
             }
             new HealthHistoryDatabase(context).recordAndClose(result);
             return result;
+    }
+
+    @ReactMethod public void history(String table, double since, int limit, Promise promise) {
+        try (HealthHistoryDatabase db = new HealthHistoryDatabase(getReactApplicationContext())) {
+            promise.resolve(db.read(table, (long) since, limit));
+        } catch (RuntimeException failure) {
+            promise.reject("HISTORY_FAILED", "Could not read saved records", failure);
+        }
+    }
+
+    @ReactMethod public void saveRecord(String table, String payload, Promise promise) {
+        try (HealthHistoryDatabase db = new HealthHistoryDatabase(getReactApplicationContext())) {
+            db.save(table, payload, System.currentTimeMillis());
+            promise.resolve(null);
+        } catch (RuntimeException failure) {
+            promise.reject("SAVE_FAILED", "Could not save the record", failure);
+        }
+    }
+
+    @ReactMethod public void clearHealth(Promise promise) {
+        try (HealthHistoryDatabase db = new HealthHistoryDatabase(getReactApplicationContext())) {
+            db.clearHealth();
+            promise.resolve(null);
+        } catch (RuntimeException failure) {
+            promise.reject("DELETE_FAILED", "Could not delete health history", failure);
+        }
+    }
+
+    @ReactMethod public void background(boolean enabled, Promise promise) {
+        promise.resolve(HealthSamplingJob.configure(getReactApplicationContext(), enabled));
+    }
+
+    @ReactMethod public void backgroundEnabled(Promise promise) {
+        promise.resolve(HealthSamplingJob.enabled(getReactApplicationContext()));
+    }
+
+    @ReactMethod public void enableAlerts(boolean enabled, Promise promise) {
+        HealthSamplingJob.setAlerts(getReactApplicationContext(), enabled);
+        promise.resolve(null);
     }
 
     private static void batteryProperty(WritableMap result, BatteryManager manager, String key, int property) {
