@@ -1,119 +1,91 @@
 # SmartGuard AI
 
-SmartGuard AI is an Android device health and predictive maintenance project for the HDSE final project. Milestone 1 provides a navigable demo with live Android measurements, local illustrations, and clearly labelled examples of future predictions and historical reports.
+**Buy Smart. Own Longer. Sell Confidently.**
+
+SmartGuard AI is an Android smartphone inspection, health monitoring and charger comparison app for the HDSE mid-viva. It uses Android-reported measurements, local Android hardware tests and explainable rules. It does not certify authenticity, provide manufacturer attestation, measure charger output at the wall, or run a trained machine-learning model.
 
 ## Stack
 
-| Component | Version |
-| --- | --- |
-| React Native and Community CLI | 0.81.5 and 20.0.0 |
-| React and TypeScript | 19.1.0 and 5.9.3 (lockfile) |
-| React Navigation | Native 7.5.2, native stack 7.3.26, bottom tabs 7.4.7 |
-| Native screens and safe areas | 4.16.0 and 5.6.1 |
-| React Native SVG | 15.12.1 |
-| AsyncStorage | 2.2.0 for the optional local demo profile |
-| Java and Gradle | JDK 17 and wrapper 8.14.3 |
-| Android | Minimum API 24, compile/target API 36, Build Tools 36.0.0 and 35.0.0, NDK 27.1.12297006, CMake 3.22.1 |
-| SQLite | Android platform SQLite with a Java schema helper, reserved for a later milestone |
+React Native 0.81.5, React 19.1.0, Community CLI 20.0.0, TypeScript 5.9.3 (lockfile), React Navigation native 7.5.2 / native stack 7.3.26 / bottom tabs 7.4.7, SVG 15.12.1, AsyncStorage 2.2.0, Android system SQLite, Java 17 and Gradle wrapper 8.14.3. Android minimum API 24, compile/target API 36. Native Kotlin files remain standard bootstrap. The package lock gained no new dependency.
 
-The custom device bridge uses the React Native legacy native module interface with Hermes. Kotlin files handle the standard Android application and activity bootstrap.
+## Product workflows
 
-## Implemented screens
+The baseline splash, welcome, demo login and registration, home, monitoring overview, five monitoring detail screens, insights, history, notifications and settings remain accessible. A valid sample email and eight-character sample password enter the demo. Optional Remember me stores name and email locally.
 
-1. Splash
-2. Welcome
-3. Login
-4. Registration
-5. Home dashboard
-6. Monitoring overview
-7. Battery health
-8. Charging analysis
-9. Thermal monitoring
-10. Memory health
-11. Storage health
-12. AI predictions dashboard
-13. Health history
-14. Notifications
-15. Settings
+New routes are Device information, Authenticity Check, Reference comparison, BuySafe, Hardware diagnostics, Diagnostic, Inspection results, Saved inspections, ChargeLab, Live charging test, and Compare charging tests. The existing History, AI Insights and Notifications screens now use real device data. Compare charging tests also serves as the saved-test list. The five bottom tabs remain unchanged.
 
-Home, Monitor, AI Insights, History, and Settings are available from the bottom tabs. Open monitoring details from Home or Monitor, and open Notifications from the bell on Home. Use a sample email such as `viva@example.com` and a sample password of at least eight characters. Demo sign-in accepts valid form input. Remember me stores the demo name and email locally. Logout clears them.
+### Device identity and photos
 
-## Live readings and demonstration data
+`DeviceHealthModule` reads manufacturer, brand, Android model, device and product codes, board, hardware, SoC on API 31+, ABI, available CPU count, physical RAM, app data-volume size, active display mode and density, Android release/API/patch/fingerprint/tags, features, sensors, and accessible camera characteristics. Manufacturer and marketed model are separate. Absent values are shown as unavailable.
 
-The Java bridge uses Android's battery broadcast and `BatteryManager` constants for state of charge, temperature, voltage, charging status and source, and the Android battery health category. It also reads system thermal status via `PowerManager` on API 29+, RAM and low-memory status via `ActivityManager`, app-volume internal storage via `StatFs`, and manufacturer, model and OS version via `Build`. Used space and utilization are derived in TypeScript. The UI refreshes on launch and foreground resume, every 15 seconds while automatic refresh is enabled, and on manual request. The thermal trend contains up to 12 readings from the current session.
+The bundled catalogue covers selected Google Pixel, Samsung, Xiaomi, Redmi, POCO, OnePlus and Nothing models and documented regional identifiers. References link to [Google Pixel specifications](https://support.google.com/pixelphone/answer/7158570), [Samsung Galaxy S24 specifications](https://www.samsung.com/global/galaxy/galaxy-s24/specs/), [Xiaomi specifications](https://www.mi.com/global/xiaomi-14/specs/), [Redmi specifications](https://www.mi.com/global/product/redmi-note-13-pro-5g/specs), [POCO specifications](https://www.po.co/global/product/poco-f6/specs), [OnePlus specifications](https://www.oneplus.com/global/12/specs) and [Nothing specifications](https://nothing.tech/pages/phone-2). The catalogue is intentionally conservative. Uncatalogued models retain the Android model number with an unverified commercial identity.
 
-Battery temperature is measured at the battery. The Android health category describes reported battery conditions. It provides no battery capacity estimate. Measurements depend on hardware and Android support. Charging time to full is unavailable, and charging start is the first observed reading in the app session.
+For recognized models only, the app queries the [Wikidata API](https://www.wikidata.org/w/api.php) for an unambiguous model entity, uses its P18 image, and verifies the file’s creator and reusable licence via the [Wikimedia Commons API](https://commons.wikimedia.org/w/api.php). Accepted image URLs are restricted to Wikimedia. Attribution and the licence link appear in the app. The metadata cache uses a 30-day refresh window, with a stale-cache fallback. An ambiguous or missing image, unsupported model, blocked host, offline image failure or unapproved licence shows a generic illustration. This integration requests a catalogue model name, never a serial number, IMEI, build fingerprint or live measurements. Multiple documented angles are not guaranteed.
 
-Battery, memory and storage history charts, historical records, notifications and AI risk predictions are labelled sample data. The AI screen also gives separate rule-based tips from current measurements. The app does not run an ML model or deliver Android push notifications. The future SQLite schema is present, but historical collection is not active. The onboarding flow is a local demo with no backend. Native measurement support targets Android.
+### Authenticity methodology
 
-## Windows setup
+Exact model aliases select candidate references. Manufacturer/brand and implausible RAM contribute firm discrepancies. RAM allows for reserved memory. Storage is compared against advertised capacity with partition tolerance and an advisory result. Processor aliases, supported Android ABI, active display mode and regional configuration can require follow-up. Firmware tags, Android version and fingerprint are advisory software evidence. Sensors, camera identifiers and hardware feature names are reported where available; per-variant comparisons are unavailable. Two firm discrepancies trigger a potential counterfeit warning. One discrepancy or another meaningful advisory triggers further verification. An assessment with at least four consistent hardware checks and no flagged conflict can say that available checks are consistent. Unknown models and sparse evidence stay inconclusive. Nothing here establishes genuine hardware independently of Android-reported data.
 
-1. Install Git, Node.js 22 LTS, JDK 17, Android Studio, and optionally VS Code.
-2. In Android Studio SDK Manager, install Android SDK Platform 36, Android SDK Build-Tools 36.0.0 and 35.0.0, Android SDK Platform-Tools, NDK (Side by side) 27.1.12297006, and CMake 3.22.1. For an emulator, install Android Emulator and create an API 36 AVD in Device Manager.
-3. Set `JAVA_HOME` to your JDK 17 installation and `ANDROID_HOME` to the SDK location shown in Android Studio, normally `%LOCALAPPDATA%\Android\Sdk`. Add `%JAVA_HOME%\bin` and `%ANDROID_HOME%\platform-tools` to your Windows Path. In Android Studio select JDK 17 under the Gradle JDK setting.
-4. Open PowerShell from the project root and run:
+IMEI is user-entered, validated for format and Luhn checksum, and kept only in the current form. SmartGuard links to the [TRCSL website](https://www.trc.gov.lk/). The official SMS instructions could not be verified in the cloud, so the app defers to the current official procedure.
+
+### BuySafe
+
+Start a brand-new or second-hand inspection, run tests, return to the inspection, review the advisory, save it, and share the text report through Android. The report preserves the distinction between confirmed, failed, denied, unsupported and unperformed checks. Active progress is held in the current app session. Completed reports and individual saved results persist.
+
+Diagnostics include touchscreen tiles, full-screen display colours, vibration, torch, speaker, microphone input amplitude, front/rear camera-assisted capture, accelerometer, gyroscope, proximity, ambient light, magnetic field, Bluetooth, Wi-Fi, GPS, charging, storage, and battery/thermal. Audio is recorded briefly in private cache for amplitude measurement and then deleted; the app retains no playable recording. Camera capture requests the system camera and displays its thumbnail. Depending on the camera app, the user may need to select the intended front or rear lens manually. GPS requests a recent or fresh fix for up to 12 seconds and stores no coordinates. The photograph and location are not included in reports. Reports use Android text sharing. PDF generation is not included.
+
+### ChargeLab and real history
+
+ChargeLab samples in the foreground every two seconds during a user-started test. Battery current in µA × voltage in V ÷ 1,000,000 gives estimated battery-side W when Android reports positive current while charging. Negative, zero or unsupported current does not produce a power reading. The app reports average and peak power, average current, power variability, temperature and percentage changes, observed duration and interruptions where supported. Compare saved runs under similar charge, temperature and activity. Samples and estimates cannot diagnose a specific faulty accessory on their own.
+
+`HealthHistoryDatabase` upgrades the original SQLite schema to v2. It migrates original sample fields into JSON and keeps indexed timestamps with tables `health_sample`, `charging_session`, `charge_test`, `diagnostic_result`, `inspection_report`, and `health_anomaly`. Foreground sampling runs every 15 seconds while the main app is active and automatic refresh is enabled. The database stores a new sample at most once per 30 seconds unless charging status changes. Health samples, charging transitions and alerts are retained for 35 days. Other record tables retain their most recent 500 entries. Long history queries return a bounded selection across the requested period. Daily, weekly and monthly views use actual recorded values and show an empty state until data is available. Settings can clear health samples, charging transitions and alerts while keeping saved inspections and tests.
+
+`HealthSamplingJob` uses one persisted Android JobScheduler job for opt-in deferred sampling at a requested 30-minute interval. Android decides actual timing. Force-stop, Doze and manufacturer battery policies can interrupt or delay jobs. There is no ongoing foreground service. Native rules write alerts for elevated temperature, reported battery health warnings, critically low storage and plugged charging interruptions, with a six-hour per-rule cooldown. Android notifications are opt-in; in-app alert logging still works when delivery is disabled. The insights tab adds threshold and rolling-window analysis of thermal/memory pressure, rapid discharge, recurring interruptions and charging power versus earlier comparable measurements. Estimates require four contiguous readings, five minutes, and at least a two-point movement. Charging estimates are withheld near full to avoid extrapolating charge taper.
+
+### Permissions
+
+- Internet for Metro in development and licensed photo lookups.
+- Vibration, Wi-Fi state and boot-completed declarations for vibration, radio inspection and persisted deferred jobs.
+- Bluetooth Connect on Android 12+ for radio diagnostics. Legacy Bluetooth on older versions.
+- Microphone only when a microphone test runs. Precise and approximate location are requested together for GPS diagnostics. A precise grant is needed for the satellite check.
+- Notifications on Android 13+ when the user opts in.
+- Camera diagnostics use the device’s camera app; SmartGuard requires no direct camera or shared-storage permission. No IMEI/serial permissions.
+
+## Windows installation and physical phone walkthrough
+
+Install Git, Node.js 22 LTS, JDK 17 and Android Studio. In SDK Manager install Android Platform 36, Android Build Tools 35.0.0 and 36.0.0, Platform Tools, NDK (Side by side) 27.1.12297006, and CMake 3.22.1. Select JDK 17 as Android Studio’s Gradle JDK, set `JAVA_HOME` to it and `ANDROID_HOME` to the SDK directory, and add their `bin` and `platform-tools` directories to PATH. Gradle needs Maven Central, Google Maven and the React Native binary host `repo.reactnative.dev`.
+
+Enable USB debugging on the phone, connect it by USB, accept its authorization prompt, and run:
 
 ```powershell
-java -version
-adb version
+git clone --branch feature/mid-viva-major-functionalities https://github.com/ushanp02-maker/SmartGuard.git
+cd SmartGuard
 npm ci
 npm run lint
 npm run typecheck
 npm test -- --runInBand
-```
-
-### Emulator
-
-Start the API 36 AVD in Android Studio Device Manager. In the first terminal, run `npm start`. In the second terminal, run:
-
-```powershell
 adb devices
-npm run android -- --no-packager
-```
-
-Use Emulator Extended Controls → Battery to vary charge level, battery health, and charger state. Use a physical Android phone to verify actual temperatures and charging behavior.
-
-### Physical Android phone
-
-Enable Developer options and USB debugging, attach the phone with a data-capable USB cable, and accept the computer authorization prompt. If Windows cannot detect it, install the manufacturer's USB driver. With Metro running in another terminal:
-
-```powershell
-adb devices
-adb reverse tcp:8081 tcp:8081
-npm run android -- --no-packager
-```
-
-If multiple devices are listed, select a single device in the CLI or disconnect the others. For a viva walkthrough, sign in, open each monitoring detail, plug or unplug the charger, refresh the readings, change the History filters, mark a demo notification as read, and log out from Settings.
-
-### APK
-
-From the project root:
-
-```powershell
 cd android
-.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleRelease
 cd ..
-adb install -r android\app\build\outputs\apk\debug\app-debug.apk
+adb install -r android\app\build\outputs\apk\release\app-release.apk
 ```
 
-The debug APK uses Metro. For a self-contained **local demonstration** APK, run `.\gradlew.bat :app:assembleRelease` inside `android`. The output is `android\app\build\outputs\apk\release\app-release.apk`, signed with the local Android debug key. Configure separate production signing before distribution.
+The release artifact uses the local Android debug signing identity for viva use. For an interactive debug session, start `npm start` in one terminal, then run `adb reverse tcp:8081 tcp:8081` and `npm run android -- --no-packager` in another. Android Studio can also launch an API 36 virtual device, but many hardware checks require a physical phone.
 
-## Cloud verification
+## Suggested mid-viva demonstration
 
-A clean `npm ci`, ESLint, TypeScript, six Jest tests, and Metro development and production bundling passed. The Android build needs access to `repo.reactnative.dev`, the Maven Central redirect destination for React Native and Hermes Android binaries. The cloud proxy denied access to that host during the build. Validate installation, navigation and actual sensor readings on an emulator or physical phone after building the APK.
+1. Use a sample account and open Device information. Show the Android model, commercial identity if catalogued, availability limits and native readings.
+2. Open Authenticity Check. Show an individual comparison, the reference source and the overall result. If a reference image is available, enlarge it and compare physical features. Otherwise explain the illustrated fallback.
+3. Start a second-hand BuySafe inspection. Touch every grid tile, cycle the display patterns, test a speaker or vibration, and move the phone during a sensor test.
+4. Review the report with both completed and untested rows. Save it, reopen it under Saved inspections and open the Android share sheet.
+5. Start ChargeLab with a named charger and cable. Show battery-side measurements and save a run. Repeat under similar conditions with a second setup and compare the saved results.
+6. Open History and change the time/category filter. Open AI Insights and explain evidence requirements. Show background and notification controls and explain that delayed scheduling is controlled by Android.
 
-## Layout
+## Cloud validation and constraints
 
-```text
-android/                 Android build, native bridge and SQLite schema
-src/components/          Shared UI, charts, vector art and icons
-src/navigation/          Auth stack, main stack and five tabs
-src/screens/             Authentication, monitoring, AI, history and settings
-src/native/              Typed Android bridge and measurement formatting
-src/services/            Foreground refresh and future integration interfaces
-src/mocks/               Labelled demonstration datasets
-src/theme.ts             Colours, spacing and radii
-__tests__/               React Native smoke, form and bridge contract tests
-```
+Clean npm installation, ESLint, TypeScript, 19 Jest tests, two headless SQLite tests and Metro production bundling passed. Debug and standalone Gradle builds stopped before app packaging because Maven Central redirected the React Native 0.81.5 Android AARs to `repo.reactnative.dev`, where the cloud proxy returned HTTP 403. No APK or physical-device test is claimed. Wikimedia and TRCSL were also unreachable through the cloud policy. The photo licence gate was unit tested, but live image resolution was not verified. The SQLite tests exercise SQL schema, migration DDL and basic persistence queries on headless SQLite; end-to-end Android migration and scheduling remain unverified.
 
-Future milestones cover persistent SQLite history, background sampling, local notifications, validated predictive models, and production authentication.
+Remaining work includes broader model and regional coverage, multi-angle verified photography, hardware-backed authenticity signals, verified local SMS assistance, PDF export, persistent in-progress inspection drafts, continuous background monitoring where justified, and instrumented device and OS-version coverage.
+
+Source layout: Android modules under `android/app/src/main/java/com/smartguardai`; route integration in `src/navigation`; screens in `src/screens`; catalogue, photo lookup and domain rules in `src/services`; native TypeScript access in `src/native`; Jest and SQLite checks in `__tests__` and `tools`.
