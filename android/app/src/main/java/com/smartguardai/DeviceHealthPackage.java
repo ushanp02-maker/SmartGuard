@@ -10,7 +10,7 @@ import java.util.List;
 public final class DeviceHealthPackage implements ReactPackage {
     @Override
     public List<NativeModule> createNativeModules(ReactApplicationContext context) {
-        return Collections.singletonList(new DeviceHealthModule(context));
+        return java.util.Arrays.asList(new DeviceHealthModule(context), new DiagnosticsModule(context));
     }
 
     @Override
