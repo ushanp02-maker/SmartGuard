@@ -13,6 +13,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.location.LocationListener;
 import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.media.ToneGenerator;
@@ -39,6 +40,7 @@ public final class DiagnosticsModule extends ReactContextBaseJavaModule implemen
     private MediaRecorder microphone;
     private File audioFile;
     private Promise photo;
+    private Runnable stopLocation;
 
     public DiagnosticsModule(ReactApplicationContext context) {
         super(context);
@@ -168,11 +170,11 @@ public final class DiagnosticsModule extends ReactContextBaseJavaModule implemen
                     case "gps":
                         LocationManager location = context.getSystemService(LocationManager.class);
                         supported = location != null && location.getAllProviders().contains(LocationManager.GPS_PROVIDER);
-                        if (supported) {
-                            result.putBoolean("on", location.isProviderEnabled(LocationManager.GPS_PROVIDER));
-                            Location fix = location.getLastKnownLocation(LocationManager.GPS_PROVIDER);
-                            if (fix != null) result.putDouble("value", Math.max(0, System.currentTimeMillis() - fix.getTime()) / 1000.0);
+                        if (supported && location.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                            requestFix(location, promise);
+                            return;
                         }
+                        result.putBoolean("on",false);
                         break;
                     default:
                         throw new IllegalArgumentException("Unknown diagnostic");
@@ -186,6 +188,40 @@ public final class DiagnosticsModule extends ReactContextBaseJavaModule implemen
                 promise.reject("DIAGNOSTIC_FAILED", "This diagnostic could not complete", failure);
             }
         });
+    }
+
+    private void requestFix(LocationManager manager, Promise promise) {
+        if (stopLocation != null) stopLocation.run();
+        WritableMap result = Arguments.createMap();
+        result.putBoolean("supported",true);
+        result.putBoolean("on",true);
+        Location cached = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+        if (cached != null && System.currentTimeMillis() - cached.getTime() <= 60000) {
+            result.putDouble("value",Math.max(0,System.currentTimeMillis()-cached.getTime())/1000.0);
+            promise.resolve(result);
+            return;
+        }
+        LocationListener listener = new LocationListener() {
+            @Override public void onLocationChanged(Location location) {
+                if (stopLocation == null) return;
+                result.putDouble("value",Math.max(0,System.currentTimeMillis()-location.getTime())/1000.0);
+                stopLocation.run();
+            }
+            @Override public void onStatusChanged(String provider,int status,android.os.Bundle extras) {}
+            @Override public void onProviderEnabled(String provider) {}
+            @Override public void onProviderDisabled(String provider) {
+                if (stopLocation != null) stopLocation.run();
+            }
+        };
+        manager.requestSingleUpdate(LocationManager.GPS_PROVIDER,listener,Looper.getMainLooper());
+        stopLocation = () -> {
+            Runnable pending = stopLocation;
+            stopLocation = null;
+            handler.removeCallbacks(pending);
+            manager.removeUpdates(listener);
+            promise.resolve(result);
+        };
+        handler.postDelayed(stopLocation,12000);
     }
 
     @ReactMethod public void capture(boolean front, Promise promise) {
@@ -214,6 +250,7 @@ public final class DiagnosticsModule extends ReactContextBaseJavaModule implemen
             synchronized (this) { samples.clear(); }
             if (tone != null) { tone.release(); tone = null; }
             stopMicrophone();
+            if (stopLocation != null) stopLocation.run();
             if (torch != null) {
                 try {
                     CameraManager camera = context.getSystemService(CameraManager.class);

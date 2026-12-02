@@ -14,7 +14,7 @@ import {
   Row,
   styles,
 } from '../components/UI';
-import { demoSeries } from '../mocks/demo';
+import { RecordedTrend, ChargeEstimate } from './RealHealth';
 import { bytes, format, used, utilization } from '../native/device';
 import type { useMonitoring } from '../services/monitoring';
 
@@ -77,12 +77,16 @@ export function Home({
   open,
   insights,
   notifications,
+  deviceName,
+  protection,
 }: {
   monitor: Monitor;
   name: string;
   open: (screen: Detail) => void;
   insights: () => void;
   notifications: () => void;
+  deviceName?: string;
+  protection?: React.ReactNode;
 }) {
   const { data } = monitor;
   const values = readings(data);
@@ -102,6 +106,7 @@ export function Home({
       <Heading
         title={`Hi, ${name}`}
         subtitle={
+          deviceName ||
           [data.manufacturer, data.model].filter(Boolean).join(' ') ||
           'Device model unavailable'
         }
@@ -126,6 +131,7 @@ export function Home({
           storage readings.
         </Text>
       </Card>
+      {protection}
       <Feedback {...monitor} />
       <Text style={styles.label}>Your live readings</Text>
       {details.map(detail => (
@@ -140,7 +146,11 @@ export function Home({
       <Card tone="cream">
         <Text style={styles.label}>Quick health insight</Text>
         <Text style={styles.body}>{insight}</Text>
-        <Button secondary label="Explore demo AI insights" onPress={insights} />
+        <Button
+          secondary
+          label="Explore rule-based insights"
+          onPress={insights}
+        />
       </Card>
       <Card>
         <Text style={styles.label}>Recent health alerts</Text>
@@ -235,13 +245,7 @@ export function DetailScreen({
               degradation requires separate measurements.
             </Text>
           </Card>
-          <Card>
-            <Chart
-              values={demoSeries.Battery[0]}
-              unit="%"
-              label="Illustrative battery history"
-            />
-          </Card>
+          <RecordedTrend category="Battery" />
         </>
       )}
       {kind === 'Charging' && (
@@ -251,7 +255,7 @@ export function DetailScreen({
             <Gauge value={data.batteryPercent} label="Charge progress" />
             <Row label="Status" value={data.chargingStatus} />
             <Row label="Power source" value={data.source} />
-            <Row label="Time to full" />
+            <ChargeEstimate />
           </Card>
           <Card tone="cream">
             <Text style={styles.label}>Observed charging session</Text>
@@ -343,15 +347,7 @@ function Resource({
           />
         )}
       </Card>
-      <Card>
-        <Chart
-          values={demoSeries[memory ? 'Memory' : 'Storage'][0]}
-          label={
-            memory ? 'Illustrative RAM history' : 'Illustrative storage history'
-          }
-          unit="%"
-        />
-      </Card>
+      <RecordedTrend category={memory ? 'Memory' : 'Storage'} />
       {!memory && (
         <Card tone="cream">
           <Text style={styles.label}>Storage exhaustion prediction</Text>

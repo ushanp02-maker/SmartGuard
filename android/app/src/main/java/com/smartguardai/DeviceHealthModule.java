@@ -119,6 +119,10 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
         promise.resolve(HealthSamplingJob.enabled(getReactApplicationContext()));
     }
 
+    @ReactMethod public void alertsEnabled(Promise promise) {
+        promise.resolve(HealthSamplingJob.alertsEnabled(getReactApplicationContext()));
+    }
+
     @ReactMethod public void enableAlerts(boolean enabled, Promise promise) {
         HealthSamplingJob.setAlerts(getReactApplicationContext(), enabled);
         promise.resolve(null);

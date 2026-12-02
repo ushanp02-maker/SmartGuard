@@ -92,3 +92,44 @@ test('a remembered demo profile can open live device details', async () => {
     delete NativeModules.DeviceHealth;
   }
 });
+
+test('opens BuySafe from Home and navigates into a second-hand hardware inspection', async () => {
+  const previousState = AppState.currentState;
+  AppState.currentState = 'active';
+  NativeModules.DeviceHealth = {
+    read: jest
+      .fn()
+      .mockResolvedValue({ batteryPercent: 56, model: 'Sample device' }),
+    identify: jest
+      .fn()
+      .mockResolvedValue({ model: 'Sample device', manufacturer: 'Sample' }),
+  };
+  await AsyncStorage.setItem(
+    'smartguard.demo-profile',
+    JSON.stringify({ name: 'Buyer', email: 'buyer@example.com' }),
+  );
+  let tree!: ReactTestRenderer;
+  const button = (label: string) =>
+    tree.root.findAllByType(Button).find(item => item.props.label === label);
+  try {
+    await act(async () => {
+      tree = create(<App />);
+    });
+    await act(async () => button('BuySafe')?.props.onPress());
+    expect(button('Start second-hand phone inspection')).toBeDefined();
+    await act(async () =>
+      button('Start second-hand phone inspection')?.props.onPress(),
+    );
+    const touch = tree.root
+      .findAllByType(Metric)
+      .find(item => item.props.name === 'Touchscreen');
+    expect(touch?.props.value).toBe('Not tested');
+    await act(async () => touch?.props.onPress());
+    expect(button('Save grid result')).toBeDefined();
+  } finally {
+    await act(async () => tree?.unmount());
+    await AsyncStorage.clear();
+    AppState.currentState = previousState;
+    delete NativeModules.DeviceHealth;
+  }
+});

@@ -39,6 +39,10 @@ public final class HealthSamplingJob extends JobService {
         return scheduler != null && scheduler.getPendingJob(JOB) != null;
     }
 
+    static boolean alertsEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("alerts", false);
+    }
+
     static void setAlerts(Context context, boolean enabled) {
         context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("alerts", enabled).apply();
     }

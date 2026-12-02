@@ -18,7 +18,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Icon } from '../components/Art';
-import { styles } from '../components/UI';
+import { Button, Card, styles } from '../components/UI';
 import { AuthForm, AuthRoutes, Splash, Welcome } from '../screens/Auth';
 import {
   Detail,
@@ -27,10 +27,35 @@ import {
   Overview,
   titles,
 } from '../screens/Monitoring';
-import { History, Insights, Notifications, Settings } from '../screens/Extras';
+import { Settings } from '../screens/Extras';
+import { IdentityScreen, ReferenceArt } from '../screens/Identity';
+import {
+  BuySafe,
+  Diagnostic,
+  DiagnosticList,
+  DiagnosticScreen,
+  ReportScreen,
+  SavedReports,
+  diagnostics,
+} from '../screens/BuySafe';
+import { ChargeLab, CompareCharge, LiveCharge } from '../screens/ChargeLab';
+import {
+  MonitoringControls,
+  RealHistory,
+  RealNotifications,
+  RuleInsights,
+} from '../screens/RealHealth';
+import { deviceBridge } from '../native/device';
+import { assess, Identity } from '../services/authenticity';
+import {
+  DiagnosticResult,
+  HealthAlert,
+  records,
+  Report,
+  saveRecord,
+} from '../services/investment';
 import type { User } from '../services/contracts';
 import { useMonitoring } from '../services/monitoring';
-import { demoNotifications } from '../mocks/demo';
 import { colors } from '../theme';
 
 type TabRoutes = {
@@ -43,6 +68,17 @@ type TabRoutes = {
 type MainRoutes = {
   Tabs: NavigatorScreenParams<TabRoutes> | undefined;
   Notifications: undefined;
+  'Device information': undefined;
+  'Authenticity Check': undefined;
+  'Reference comparison': undefined;
+  BuySafe: undefined;
+  'Hardware diagnostics': undefined;
+  Diagnostic: { test: Diagnostic };
+  'Inspection results': { value: Report; existing?: boolean };
+  'Saved inspections': undefined;
+  ChargeLab: undefined;
+  'Live charging test': undefined;
+  'Compare charging tests': undefined;
 } & Record<Detail, undefined>;
 const AuthStack = createNativeStackNavigator<AuthRoutes>();
 const MainStack = createNativeStackNavigator<MainRoutes>();
@@ -113,7 +149,24 @@ function AuthFlow({
 function MainFlow({ user, logout }: { user: User; logout: () => void }) {
   const [automatic, setAutomatic] = useState(true);
   const [badges, setBadges] = useState(true);
-  const [read, setRead] = useState<number[]>([]);
+  const [read, setRead] = useState<string[]>([]);
+  const [alerts, setAlerts] = useState<HealthAlert[]>([]);
+  const [identity, setIdentity] = useState<Identity>({});
+  const [mode, setMode] = useState<string>();
+  const [results, setResults] = useState<Record<string, DiagnosticResult>>({});
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const bridge = deviceBridge();
+      if (typeof bridge.identify === 'function') {
+        const detected = await bridge.identify();
+        if (active) setIdentity(detected);
+      }
+    })().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [session, setSession] = useState<number>();
   const monitor = useMonitoring(true, automatic);
   const status = monitor.data.chargingStatus;
@@ -125,7 +178,21 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
       setSession(undefined);
     }
   }, [status]);
-  const unread = demoNotifications.length - read.length;
+  useEffect(() => {
+    let active = true;
+    if (monitor.data.timestamp)
+      records<HealthAlert>('health_anomaly', Date.now() - 35 * 86400000, 100)
+        .then(values => {
+          if (active) setAlerts(values);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [monitor.data.timestamp]);
+  const unread = alerts.filter(
+    item => !read.includes(`${item.timestamp}-${item.label}`),
+  ).length;
   return (
     <MainStack.Navigator screenOptions={header}>
       <MainStack.Screen name="Tabs" options={{ headerShown: false }}>
@@ -177,6 +244,57 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
                   open={route => navigation.navigate(route)}
                   insights={() => tabs.navigate('AI Insights')}
                   notifications={() => navigation.navigate('Notifications')}
+                  deviceName={assess(identity).reference?.name}
+                  protection={
+                    <>
+                      <ReferenceArt
+                        identity={identity}
+                        onCompare={() =>
+                          navigation.navigate('Reference comparison')
+                        }
+                      />
+                      <Card tone="cream">
+                        <Text style={styles.label}>
+                          Buy Smart. Own Longer. Sell Confidently.
+                        </Text>
+                        <Button
+                          label="BuySafe"
+                          onPress={() => navigation.navigate('BuySafe')}
+                        />
+                        <Button
+                          secondary
+                          label="Authenticity Check"
+                          onPress={() =>
+                            navigation.navigate('Authenticity Check')
+                          }
+                        />
+                        <Button
+                          secondary
+                          label="Device information"
+                          onPress={() =>
+                            navigation.navigate('Device information')
+                          }
+                        />
+                        <Button
+                          secondary
+                          label="Hardware diagnostics"
+                          onPress={() =>
+                            navigation.navigate('Hardware diagnostics')
+                          }
+                        />
+                        <Button
+                          secondary
+                          label="ChargeLab"
+                          onPress={() => navigation.navigate('ChargeLab')}
+                        />
+                        <Button
+                          secondary
+                          label="Health history"
+                          onPress={() => tabs.navigate('History')}
+                        />
+                      </Card>
+                    </>
+                  }
                 />
               )}
             </Tabs.Screen>
@@ -189,9 +307,9 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
               )}
             </Tabs.Screen>
             <Tabs.Screen name="AI Insights">
-              {() => <Insights data={monitor.data} />}
+              {() => <RuleInsights data={monitor.data} />}
             </Tabs.Screen>
-            <Tabs.Screen name="History" component={History} />
+            <Tabs.Screen name="History" component={RealHistory} />
             <Tabs.Screen name="Settings">
               {() => (
                 <Settings
@@ -201,6 +319,7 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
                   alerts={badges}
                   updateAlerts={setBadges}
                   logout={logout}
+                  controls={<MonitoringControls />}
                 />
               )}
             </Tabs.Screen>
@@ -219,8 +338,145 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
         </MainStack.Screen>
       ))}
       <MainStack.Screen name="Notifications">
-        {() => <Notifications read={read} onRead={setRead} />}
+        {() => <RealNotifications read={read} onRead={setRead} />}
       </MainStack.Screen>
+      <MainStack.Screen name="Device information">
+        {({ navigation }) => (
+          <IdentityScreen
+            kind="information"
+            initial={identity}
+            onScan={setIdentity}
+            onCompare={() => navigation.navigate('Reference comparison')}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Authenticity Check">
+        {({ navigation }) => (
+          <IdentityScreen
+            kind="authenticity"
+            initial={identity}
+            onScan={setIdentity}
+            onCompare={() => navigation.navigate('Reference comparison')}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Reference comparison">
+        {() => (
+          <IdentityScreen
+            kind="reference"
+            initial={identity}
+            onScan={setIdentity}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="BuySafe">
+        {({ navigation }) => (
+          <BuySafe
+            mode={mode}
+            identity={identity}
+            data={monitor.data}
+            choose={value => {
+              setMode(value);
+              setResults({});
+              navigation.navigate('Hardware diagnostics');
+            }}
+            open={() => navigation.navigate('Hardware diagnostics')}
+            saved={() => navigation.navigate('Saved inspections')}
+            authenticity={() => navigation.navigate('Authenticity Check')}
+            finish={() =>
+              navigation.navigate('Inspection results', {
+                value: {
+                  mode: mode ?? 'Inspection',
+                  timestamp: Date.now(),
+                  identity,
+                  health: monitor.data,
+                  results: diagnostics.map(
+                    ([label, id]) =>
+                      results[id] ?? {
+                        label,
+                        status: 'Not tested',
+                        detail: 'No test result recorded.',
+                      },
+                  ),
+                },
+              })
+            }
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Hardware diagnostics">
+        {({ navigation }) => (
+          <DiagnosticList
+            results={results}
+            open={test => navigation.navigate('Diagnostic', { test })}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Diagnostic">
+        {({ route }) => (
+          <DiagnosticScreen
+            key={route.params.test}
+            test={route.params.test}
+            data={monitor.data}
+            previous={results[route.params.test]}
+            save={async value => {
+              await saveRecord('diagnostic_result', {
+                ...value,
+                test: route.params.test,
+                timestamp: Date.now(),
+                mode,
+              });
+              setResults(previous => ({
+                ...previous,
+                [route.params.test]: value,
+              }));
+            }}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Inspection results">
+        {({ route }) => (
+          <ReportScreen
+            value={route.params.value}
+            onSave={
+              route.params.existing
+                ? undefined
+                : async () => {
+                    await saveRecord('inspection_report', route.params.value);
+                    setMode(undefined);
+                  }
+            }
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Saved inspections">
+        {({ navigation }) => (
+          <SavedReports
+            open={value =>
+              navigation.push('Inspection results', { value, existing: true })
+            }
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="ChargeLab">
+        {({ navigation }) => (
+          <ChargeLab
+            start={() => navigation.navigate('Live charging test')}
+            compare={() => navigation.navigate('Compare charging tests')}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen name="Live charging test">
+        {({ navigation }) => (
+          <LiveCharge
+            done={() => navigation.replace('Compare charging tests')}
+          />
+        )}
+      </MainStack.Screen>
+      <MainStack.Screen
+        name="Compare charging tests"
+        component={CompareCharge}
+      />
     </MainStack.Navigator>
   );
 }
