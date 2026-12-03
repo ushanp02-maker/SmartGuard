@@ -119,7 +119,7 @@ export function advisory(report: Report) {
     ['Passed', 'User-confirmed', 'Failed'].includes(item.status),
   );
   if (
-    result.overall === 'Potential counterfeit device' ||
+    result.mismatches >= 2 ||
     verified.some(item => item.status === 'Failed') ||
     (report.health.temperature ?? 0) >= 43 ||
     (report.health.batteryHealth && report.health.batteryHealth !== 'Good')
@@ -127,7 +127,7 @@ export function advisory(report: Report) {
     return 'Significant issues detected';
   }
   if (verified.length < 3) return 'Insufficient information';
-  return result.overall === 'Available checks consistent — likely genuine' &&
+  return result.overall === 'Available specifications are consistent' &&
     verified.length === report.results.length
     ? 'No significant issues detected in completed checks'
     : 'Further inspection recommended';

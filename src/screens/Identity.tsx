@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Linking,
@@ -19,94 +19,165 @@ import {
 } from '../components/UI';
 import { Illustration } from '../components/Art';
 import { deviceBridge } from '../native/device';
-import { assess, Identity, validImei } from '../services/authenticity';
+import {
+  assess,
+  identifyReference,
+  Identity,
+  validImei,
+} from '../services/authenticity';
 import { colors } from '../theme';
+import { fetchModelName, nameSource } from '../services/modelLookup';
 import { ReferencePhoto, referencePhoto } from '../services/referenceImages';
 
 export function ReferenceArt({
   identity,
+  lookupName,
   onCompare,
 }: {
   identity: Identity;
+  lookupName?: string;
   onCompare?: () => void;
 }) {
-  const reference = assess(identity).reference;
-  const [photo, setPhoto] = useState<{ name: string; value: ReferencePhoto }>();
+  const reference = identifyReference(identity);
+  const name = reference?.name ?? lookupName;
+  const maker = reference?.maker ?? identity.manufacturer;
+  const imageSet = reference?.localImageSet;
+  type ViewPhoto = {
+    label: string;
+    uri: string;
+    credit: string;
+    source: string;
+  };
+  const [photos, setPhotos] = useState<{ name: string; images: ViewPhoto[] }>();
   const [pending, setPending] = useState(false);
-  const [open, setOpen] = useState(false);
-  const name = reference?.name;
-  const maker = reference?.maker;
+  const [selected, setSelected] = useState<ViewPhoto>();
   useEffect(() => {
     if (!name || !maker) return;
-    const controller = new AbortController();
     let live = true;
-    setPending(true);
-    const timer = setTimeout(() => controller.abort(), 6000);
-    referencePhoto(name, maker, controller.signal).then(value => {
+    const controller = new AbortController();
+    const finish = (images: ViewPhoto[]) => {
       if (live) {
-        setPhoto(value ? { name, value } : undefined);
+        setPhotos({ name, images });
         setPending(false);
       }
-    });
+    };
+    setPending(true);
+    setSelected(undefined);
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    if (imageSet) {
+      (async () => {
+        const result: { view: string; uri: string }[] =
+          await deviceBridge().bundledReferenceImages(imageSet);
+        finish(
+          result
+            .filter(
+              photo =>
+                ['front', 'rear'].includes(photo.view) &&
+                photo.uri.startsWith('data:image/jpeg;base64,'),
+            )
+            .map(photo => ({
+              label: photo.view === 'front' ? 'Front view' : 'Rear view',
+              uri: photo.uri,
+              credit: maker,
+              source: reference.source,
+            })),
+        );
+      })().catch(() => finish([]));
+    } else {
+      referencePhoto(name, maker, controller.signal).then(
+        (photo: ReferencePhoto | undefined) =>
+          finish(
+            photo
+              ? [
+                  {
+                    label: 'Reference photo',
+                    uri: photo.uri,
+                    credit: `${photo.credit} · ${photo.license}`,
+                    source: photo.source,
+                  },
+                ]
+              : [],
+          ),
+      );
+    }
     return () => {
       live = false;
-      clearTimeout(timer);
+      clearTimeout(timeout);
       controller.abort();
     };
-  }, [name, maker]);
-  const image = photo?.name === name ? photo?.value : undefined;
+  }, [name, maker, imageSet, reference]);
+
+  const visible = photos && photos.name === name ? photos.images : [];
   return (
     <Card tone="rose">
-      {image ? (
+      {visible.length ? (
         <>
-          <Image
-            source={{ uri: image.uri }}
-            resizeMode="contain"
-            style={local.image}
-            onError={() => setPhoto(undefined)}
-            accessibilityLabel={`${name} reference photo`}
-          />
-          <Text style={styles.body}>
-            {image.credit} · {image.license}
-          </Text>
+          <View style={local.imageRow}>
+            {visible.map(photo => (
+              <View key={photo.label} style={local.imageColumn}>
+                <Text style={styles.label}>{photo.label}</Text>
+                <Image
+                  source={{ uri: photo.uri }}
+                  resizeMode="contain"
+                  style={local.image}
+                  accessibilityLabel={`${name} ${photo.label}`}
+                  onError={() =>
+                    setPhotos(current =>
+                      current && current.name === name
+                        ? {
+                            name: current.name,
+                            images: current.images.filter(
+                              item => item !== photo,
+                            ),
+                          }
+                        : current,
+                    )
+                  }
+                />
+                <Button
+                  secondary
+                  label={`Enlarge ${photo.label.toLowerCase()}`}
+                  onPress={() => setSelected(photo)}
+                />
+              </View>
+            ))}
+          </View>
+          <Text style={styles.body}>{visible[0].credit}</Text>
           <Button
             secondary
-            label="Enlarge reference photo"
-            onPress={() => setOpen(true)}
+            label="Open reference photo source"
+            onPress={() => Linking.openURL(visible[0].source).catch(() => {})}
           />
-          <Button
-            secondary
-            label="Photo source and licence"
-            onPress={() => Linking.openURL(image.source).catch(() => {})}
-          />
-          <Modal
-            visible={open}
-            onRequestClose={() => setOpen(false)}
-            animationType="fade"
-          >
-            <View style={local.modal}>
-              <Image
-                source={{ uri: image.uri }}
-                resizeMode="contain"
-                style={local.large}
-                accessibilityLabel={`Enlarged ${name} reference photo`}
-              />
-              <Button
-                label="Close reference photo"
-                onPress={() => setOpen(false)}
-              />
-            </View>
-          </Modal>
         </>
       ) : (
         <>
           <Illustration />
           <Text style={styles.body}>
             {pending && name
-              ? 'Looking for a licensed reference photo…'
-              : 'Generic illustration · model reference photo unavailable'}
+              ? 'Loading reference photos…'
+              : 'Generic illustration · reference photos unavailable'}
           </Text>
         </>
+      )}
+      {selected && (
+        <Modal
+          visible
+          onRequestClose={() => setSelected(undefined)}
+          animationType="fade"
+        >
+          <View style={local.modal}>
+            <Image
+              source={{ uri: selected.uri }}
+              resizeMode="contain"
+              style={local.large}
+              accessibilityLabel={`Enlarged ${name} ${selected.label}`}
+            />
+            <Button
+              label="Close reference photo"
+              onPress={() => setSelected(undefined)}
+            />
+          </View>
+        </Modal>
       )}
       {onCompare && (
         <Button
@@ -176,24 +247,73 @@ export function IdentityScreen({
   const [busy, setBusy] = useState(false);
   const [timestamp, setTimestamp] = useState<number>();
   const assessment = assess(identity);
-  const scan = async () => {
+  const [external, setExternal] = useState<{
+    model: string;
+    manufacturer: string;
+    name: string;
+  }>();
+  const [lookingUp, setLookingUp] = useState(false);
+  const model = identity.model;
+  const manufacturer = identity.manufacturer;
+  const localReference = assessment.reference;
+  useEffect(() => {
+    if (localReference || !model || !manufacturer || !timestamp) {
+      setLookingUp(false);
+      return;
+    }
+    const controller = new AbortController();
+    let live = true;
+    setLookingUp(true);
+    const timer = setTimeout(() => controller.abort(), 7000);
+    fetchModelName(manufacturer, model, controller.signal).then(name => {
+      if (live) {
+        setExternal(name ? { model, manufacturer, name } : undefined);
+        setLookingUp(false);
+      }
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [localReference, model, manufacturer, timestamp]);
+  const matchedExternal =
+    external &&
+    external.model === model &&
+    external.manufacturer === manufacturer
+      ? external.name
+      : undefined;
+  const pending = useRef(false);
+  const active = useRef(false);
+  const scan = useCallback(async () => {
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
+    setError('');
     try {
       const next: Identity = await deviceBridge().identify();
+      if (!active.current) return;
       setIdentity(next);
       onScan(next);
       setTimestamp(Date.now());
       setError('');
     } catch {
-      setError('Device identity could not be read.');
+      if (active.current)
+        setError(
+          'Rescan failed. Any existing results are from the previous successful scan.',
+        );
     } finally {
-      setBusy(false);
+      pending.current = false;
+      if (active.current) setBusy(false);
     }
-  };
-  const initialScan = React.useRef(scan);
+  }, [onScan]);
   useEffect(() => {
-    initialScan.current();
-  }, []);
+    active.current = true;
+    scan();
+    return () => {
+      active.current = false;
+    };
+  }, [scan]);
   const renderValue = (value: unknown) =>
     value === undefined || value === 'unknown'
       ? undefined
@@ -211,18 +331,38 @@ export function IdentityScreen({
             : 'Reference comparison'
         }
         subtitle={
-          assessment.reference?.name ??
-          (identity.model
-            ? `${identity.model} · commercial identity unverified`
+          assessment.verifiedName ??
+          (matchedExternal
+            ? `${matchedExternal} · Google Play name only`
+            : lookingUp
+            ? 'Looking up commercial device name…'
+            : identity.model
+            ? `${identity.model} · ${
+                localReference
+                  ? 'manufacturer needs verification'
+                  : 'unsupported device model'
+              }`
             : 'Android identity unavailable')
         }
       />
-      <ReferenceArt identity={identity} onCompare={onCompare} />
+      <ReferenceArt
+        identity={identity}
+        lookupName={matchedExternal}
+        onCompare={onCompare}
+      />
+      {matchedExternal && (
+        <Button
+          secondary
+          label="Open Google Play device catalogue source"
+          onPress={() => Linking.openURL(nameSource).catch(() => {})}
+        />
+      )}
+      {identity.model && (
+        <Row label="Android model number" value={identity.model} />
+      )}
       <Button
-        label={busy ? 'Reading Android identity…' : 'Rescan device'}
-        onPress={() => {
-          if (!busy) scan();
-        }}
+        label={busy ? 'Reading Android identity…' : 'Rescan Device'}
+        onPress={scan}
       />
       {!!error && <Text style={styles.body}>{error}</Text>}
       {kind === 'information' && (
@@ -242,6 +382,8 @@ export function IdentityScreen({
               'cores',
               'ramTotal',
               'storageTotal',
+              'storageDeviceTotal',
+              'displayModes',
               'width',
               'height',
               'density',
@@ -265,9 +407,9 @@ export function IdentityScreen({
           <Card tone="cream">
             <Chip text={assessment.overall} />
             <Text style={styles.body}>
-              Compare suspicious results with manufacturer documentation and
-              inspect the physical device. Android strings can be changed or
-              spoofed.
+              {assessment.matched} matched · {assessment.mismatches} mismatched.
+              This compares reported specifications. Android values can be
+              altered, so inspect the physical device before making a purchase.
             </Text>
             <Row
               label="Scan time"
@@ -276,18 +418,29 @@ export function IdentityScreen({
               }
             />
           </Card>
-          {assessment.checks.map(check => (
-            <Card key={check.label}>
-              <Text style={styles.label}>{check.label}</Text>
-              <Chip
-                text={check.status}
-                tone={check.status === 'Matched' ? 'green' : 'rose'}
-              />
-              <Row label="Observed" value={check.observed} />
-              <Row label="Reference" value={check.expected} />
-              <Text style={styles.body}>{check.reason}</Text>
-            </Card>
-          ))}
+          {assessment.checks
+            .map(row =>
+              row.label === 'Commercial model name' && matchedExternal
+                ? {
+                    ...row,
+                    observed: matchedExternal,
+                    reason:
+                      'Google Play catalogue name only. A verified manufacturer hardware profile is unavailable.',
+                  }
+                : row,
+            )
+            .map(check => (
+              <Card key={check.label}>
+                <Text style={styles.label}>{check.label}</Text>
+                <Chip
+                  text={check.status}
+                  tone={check.status === 'Matched' ? 'green' : 'rose'}
+                />
+                <Row label="Observed" value={check.observed} />
+                <Row label="Reference" value={check.expected} />
+                <Text style={styles.body}>{check.reason}</Text>
+              </Card>
+            ))}
           <ImeiForm />
         </>
       )}
@@ -315,7 +468,9 @@ export function IdentityScreen({
 }
 
 const local = StyleSheet.create({
-  image: { height: 220, width: '100%' },
+  image: { height: 185, width: '100%' },
+  imageRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  imageColumn: { flex: 1, minWidth: 125, gap: 8 },
   modal: { flex: 1, backgroundColor: colors.white, padding: 24 },
   large: { flex: 1, width: '100%' },
   input: { color: colors.ink, minHeight: 48 },

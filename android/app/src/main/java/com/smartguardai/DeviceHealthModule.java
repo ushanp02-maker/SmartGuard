@@ -12,7 +12,15 @@ import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraCharacteristics;
-import android.view.WindowManager;
+import android.app.usage.StorageStatsManager;
+import android.hardware.display.DisplayManager;
+import android.os.storage.StorageManager;
+import android.view.Display;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import android.util.Base64;
+import java.util.LinkedHashSet;
 import com.facebook.react.bridge.WritableArray;
 import android.os.StatFs;
 import com.facebook.react.bridge.Arguments;
@@ -165,14 +173,37 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
                 if (memory.totalMem > 0) result.putDouble("ramTotal", memory.totalMem);
             }
             result.putDouble("storageTotal", new StatFs(context.getFilesDir().getAbsolutePath()).getTotalBytes());
+            if (Build.VERSION.SDK_INT >= 26) {
+                StorageStatsManager storage = context.getSystemService(StorageStatsManager.class);
+                if (storage != null) {
+                    try {
+                        long total = storage.getTotalBytes(StorageManager.UUID_DEFAULT);
+                        if (total > 0) result.putDouble("storageDeviceTotal", total);
+                    } catch (IOException | RuntimeException unavailable) {
+                        // The internal data volume above remains available on these devices.
+                    }
+                }
+            }
             result.putInt("density", context.getResources().getDisplayMetrics().densityDpi);
-            WindowManager windows = context.getSystemService(WindowManager.class);
-            if (windows != null) {
-                android.view.Display display = windows.getDefaultDisplay();
-                android.view.Display.Mode mode = display.getMode();
+            DisplayManager displays = context.getSystemService(DisplayManager.class);
+            Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
+            if (display != null) {
+                Display.Mode mode = display.getMode();
                 result.putInt("width", Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
                 result.putInt("height", Math.max(mode.getPhysicalWidth(), mode.getPhysicalHeight()));
                 result.putDouble("refreshRate", mode.getRefreshRate());
+                float peakRefreshRate = mode.getRefreshRate();
+                LinkedHashSet<String> resolutions = new LinkedHashSet<>();
+                for (Display.Mode supported : display.getSupportedModes()) {
+                    int width = Math.min(supported.getPhysicalWidth(), supported.getPhysicalHeight());
+                    int height = Math.max(supported.getPhysicalWidth(), supported.getPhysicalHeight());
+                    resolutions.add(width + "×" + height);
+                    peakRefreshRate = Math.max(peakRefreshRate, supported.getRefreshRate());
+                }
+                WritableArray modes = Arguments.createArray();
+                for (String resolution : resolutions) modes.pushString(resolution);
+                result.putArray("displayModes", modes);
+                result.putDouble("peakRefreshRate", peakRefreshRate);
             }
             WritableArray features = Arguments.createArray();
             for (FeatureInfo feature : context.getPackageManager().getSystemAvailableFeatures()) {
@@ -206,6 +237,33 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
         } catch (RuntimeException failure) {
             promise.reject("IDENTIFICATION_FAILED", "Android could not identify this device.", failure);
         }
+    }
+
+    @ReactMethod
+    public void bundledReferenceImages(String imageSet, Promise promise) {
+        WritableArray images = Arguments.createArray();
+        if (!imageSet.matches("[a-z0-9-]+")) {
+            promise.resolve(images);
+            return;
+        }
+        for (String view : new String[]{"front", "rear"}) {
+            String path = "device-references/" + imageSet + "/" + view + ".jpg";
+            try (InputStream input = getReactApplicationContext().getAssets().open(path);
+                 ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    bytes.write(buffer, 0, count);
+                }
+                WritableMap image = Arguments.createMap();
+                image.putString("view", view);
+                image.putString("uri", "data:image/jpeg;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
+                images.pushMap(image);
+            } catch (IOException unavailable) {
+                // An absent view remains unavailable rather than showing another phone.
+            }
+        }
+        promise.resolve(images);
     }
 
     private static void readBattery(Intent battery, WritableMap result) {

@@ -244,7 +244,7 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
                   open={route => navigation.navigate(route)}
                   insights={() => tabs.navigate('AI Insights')}
                   notifications={() => navigation.navigate('Notifications')}
-                  deviceName={assess(identity).reference?.name}
+                  deviceName={assess(identity).verifiedName}
                   protection={
                     <>
                       <ReferenceArt

@@ -3,6 +3,7 @@ import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { AppState, NativeModules, Text, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../App';
+import { IdentityScreen } from '../src/screens/Identity';
 import { AuthForm, validateForm } from '../src/screens/Auth';
 import { Button, Metric } from '../src/components/UI';
 import {
@@ -130,6 +131,55 @@ test('opens BuySafe from Home and navigates into a second-hand hardware inspecti
     await act(async () => tree?.unmount());
     await AsyncStorage.clear();
     AppState.currentState = previousState;
+    delete NativeModules.DeviceHealth;
+  }
+});
+
+test('Authenticity Check rescans and refreshes the model, measurements and local photo views', async () => {
+  const identity = {
+    model: 'SM-A166B',
+    manufacturer: 'samsung',
+    brand: 'samsung',
+    ramTotal: 3.5 * 1024 ** 3,
+  };
+  const bridge = {
+    identify: jest
+      .fn()
+      .mockResolvedValueOnce(identity)
+      .mockResolvedValueOnce({ ...identity, ramTotal: 1024 ** 3 }),
+    bundledReferenceImages: jest.fn().mockResolvedValue([
+      { view: 'front', uri: 'data:image/jpeg;base64,example' },
+      { view: 'rear', uri: 'data:image/jpeg;base64,example' },
+    ]),
+  };
+  NativeModules.DeviceHealth = bridge;
+  let tree!: ReactTestRenderer;
+  const contains = (value: string) =>
+    tree.root.findAllByType(Text).some(item => item.props.children === value);
+  try {
+    await act(async () => {
+      tree = create(
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <IdentityScreen kind="authenticity" initial={{}} onScan={jest.fn()} />
+        </SafeAreaProvider>,
+      );
+    });
+    expect(contains('Samsung Galaxy A16 5G')).toBe(true);
+    expect(contains('Front view')).toBe(true);
+    expect(contains('Rear view')).toBe(true);
+    expect(contains('Available specifications are consistent')).toBe(true);
+    await act(async () =>
+      tree.root
+        .findAllByType(Button)
+        .find(button => button.props.label === 'Rescan Device')!
+        .props.onPress(),
+    );
+    expect(bridge.identify).toHaveBeenCalledTimes(2);
+    expect(contains('Specification mismatch — further review needed')).toBe(
+      true,
+    );
+  } finally {
+    await act(async () => tree?.unmount());
     delete NativeModules.DeviceHealth;
   }
 });
