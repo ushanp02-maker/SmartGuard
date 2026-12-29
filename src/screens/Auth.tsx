@@ -1,3 +1,4 @@
+import { authenticate } from '../services/cloud';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -123,7 +124,10 @@ export function AuthForm({
   const [visible, setVisible] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
-  const submit = () => {
+  const [server, setServer] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
     const message = validateForm(
       email,
       password,
@@ -131,14 +135,27 @@ export function AuthForm({
     );
     setError(message);
     if (!message) {
-      const address = email.trim();
-      onSubmit(
-        {
-          name: register ? name.trim() : address.split('@')[0],
-          email: address,
-        },
-        remember,
-      );
+      setBusy(true);
+      try {
+        const profile = await authenticate(
+          server,
+          register,
+          name.trim(),
+          email.trim(),
+          password,
+        );
+        setPassword('');
+        setConfirmation('');
+        onSubmit(profile, false);
+      } catch (failure) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : 'Could not connect to SmartGuard server.',
+        );
+      } finally {
+        setBusy(false);
+      }
     }
   };
   return (
@@ -146,7 +163,15 @@ export function AuthForm({
       <Shield />
       <Heading
         title={register ? 'Create your account' : 'Welcome back'}
-        subtitle="Demonstration only. Use a sample email and password. Passwords are never stored."
+        subtitle="Sign in using your team’s HTTPS SmartGuard server, or continue privately in offline guest mode."
+      />
+      <Field
+        label="SmartGuard server URL"
+        value={server}
+        onChangeText={setServer}
+        autoCapitalize="none"
+        keyboardType="url"
+        placeholder="https://your-server.example"
       />
       {register && <Field label="Name" value={name} onChangeText={setName} />}
       <Field
@@ -183,9 +208,9 @@ export function AuthForm({
       </Pressable>
       {!register && (
         <View style={styles.row}>
-          <Text style={styles.label}>Remember me</Text>
+          <Text style={styles.label}>Remember offline guest profile</Text>
           <Switch
-            accessibilityLabel="Remember me"
+            accessibilityLabel="Remember offline guest profile"
             value={remember}
             onValueChange={setRemember}
             trackColor={{ true: colors.inkRed }}
@@ -198,9 +223,18 @@ export function AuthForm({
         </Text>
       )}
       <Button
-        label={register ? 'Create demo account' : 'Sign in to demo'}
+        label={busy ? 'Connecting…' : register ? 'Create account' : 'Sign in'}
         onPress={submit}
       />
+      {!register && (
+        <Button
+          secondary
+          label="Continue offline as guest"
+          onPress={() =>
+            onSubmit({ name: 'Guest', email: 'guest@local.invalid' }, remember)
+          }
+        />
+      )}
       <Button
         secondary
         label={register ? 'Back to login' : 'Create an account'}

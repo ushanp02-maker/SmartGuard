@@ -45,7 +45,8 @@ import {
   RealNotifications,
   RuleInsights,
 } from '../screens/RealHealth';
-import { deviceBridge } from '../native/device';
+import { deviceBridge, Measurements } from '../native/device';
+import { forecastHealth, timeLabel } from '../services/forecast';
 import { assess, Identity } from '../services/authenticity';
 import {
   DiagnosticResult,
@@ -57,6 +58,8 @@ import {
 import type { User } from '../services/contracts';
 import { useMonitoring } from '../services/monitoring';
 import { colors } from '../theme';
+import { signOut } from '../services/cloud';
+import { CloudControls } from '../screens/Cloud';
 
 type TabRoutes = {
   Home: undefined;
@@ -154,6 +157,39 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
   const [identity, setIdentity] = useState<Identity>({});
   const [mode, setMode] = useState<string>();
   const [results, setResults] = useState<Record<string, DiagnosticResult>>({});
+  const [draftReady, setDraftReady] = useState(false);
+  const draftKey = 'smartguard.inspection-draft.' + user.email.toLowerCase();
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(draftKey)
+      .then(value => {
+        if (!live || !value) return;
+        const draft = JSON.parse(value);
+        if (
+          typeof draft.mode === 'string' &&
+          draft.results &&
+          typeof draft.results === 'object'
+        ) {
+          setMode(draft.mode);
+          setResults(draft.results);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) setDraftReady(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftReady) return;
+    if (mode)
+      AsyncStorage.setItem(draftKey, JSON.stringify({ mode, results })).catch(
+        () => {},
+      );
+    else AsyncStorage.removeItem(draftKey).catch(() => {});
+  }, [draftKey, draftReady, mode, results]);
   useEffect(() => {
     let active = true;
     (async () => {
@@ -170,6 +206,44 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
   const [session, setSession] = useState<number>();
   const monitor = useMonitoring(true, automatic);
   const status = monitor.data.chargingStatus;
+  // Forecast on current data when the app is active, even outside the Predict tab.
+  const forecastTick = Math.floor((monitor.data.timestamp ?? 0) / 60000);
+  useEffect(() => {
+    if (!forecastTick) return;
+    let live = true;
+    (async () => {
+      const bridge = deviceBridge();
+      if (typeof bridge.forecastAlert !== 'function') return;
+      const [recent, longer] = await Promise.all([
+        records<Measurements>('health_sample', Date.now() - 2 * 3600000, 3100),
+        records<Measurements>(
+          'health_sample',
+          Date.now() - 30 * 86400000,
+          120000,
+        ),
+      ]);
+      if (!live) return;
+      for (const item of forecastHealth([...longer, ...recent])) {
+        if (!live) break;
+        if (
+          item.status === 'Risk forecast' &&
+          item.etaHours !== undefined &&
+          item.id !== 'charge' &&
+          item.id !== 'battery'
+        ) {
+          await bridge.forecastAlert(
+            item.title,
+            `Advisory threshold may be reached in about ${timeLabel(
+              item.etaHours,
+            )} if the observed trend continues. Not a component failure date.`,
+          );
+        }
+      }
+    })().catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [forecastTick]);
   useEffect(() => {
     if (status === 'Charging') {
       const now = Date.now();
@@ -319,7 +393,12 @@ function MainFlow({ user, logout }: { user: User; logout: () => void }) {
                   alerts={badges}
                   updateAlerts={setBadges}
                   logout={logout}
-                  controls={<MonitoringControls />}
+                  controls={
+                    <>
+                      <MonitoringControls />
+                      <CloudControls user={user} data={monitor.data} />
+                    </>
+                  }
                 />
               )}
             </Tabs.Screen>
@@ -493,7 +572,7 @@ export default function Root() {
           setUser(
             typeof parsed?.name === 'string' &&
               typeof parsed?.email === 'string'
-              ? parsed
+              ? { name: parsed.name, email: parsed.email }
               : null,
           );
         }
@@ -514,7 +593,7 @@ export default function Root() {
     }
     setSaving(true);
     try {
-      if (remember) {
+      if (remember && !profile.cloud) {
         await AsyncStorage.setItem(profileKey, JSON.stringify(profile));
       } else {
         await AsyncStorage.removeItem(profileKey);
@@ -523,7 +602,7 @@ export default function Root() {
     } catch {
       Alert.alert(
         'Local storage unavailable',
-        'Your demo profile could not be saved. Please try again.',
+        'Your offline profile could not be saved. Please try again.',
       );
     } finally {
       setSaving(false);
@@ -532,12 +611,13 @@ export default function Root() {
 
   const logout = async () => {
     try {
+      if (user?.cloud) await signOut(user.cloud).catch(() => {});
       await AsyncStorage.removeItem(profileKey);
       setUser(null);
     } catch {
       Alert.alert(
         'Could not log out',
-        'The remembered demo profile could not be cleared. Please try again.',
+        'The remembered offline profile could not be cleared. Please try again.',
       );
     }
   };

@@ -31,7 +31,7 @@ public final class HealthSamplingJob extends JobService {
             return true;
         }
         return scheduler.schedule(new JobInfo.Builder(JOB, new ComponentName(context, HealthSamplingJob.class))
-            .setPeriodic(30 * 60 * 1000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS;
+            .setPeriodic(15 * 60 * 1000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS;
     }
 
     static boolean enabled(Context context) {
@@ -51,7 +51,7 @@ public final class HealthSamplingJob extends JobService {
         current = worker.submit(() -> {
             try {
                 DeviceHealthModule.snapshot(this);
-                if (!Thread.currentThread().isInterrupted()) postLatest(this);
+                if (!Thread.currentThread().isInterrupted()) { DeferredForecast.evaluate(this); postLatest(this); }
             } finally {
                 new android.os.Handler(getMainLooper()).post(() -> {
                     if (current != null) jobFinished(parameters, false);
@@ -84,7 +84,7 @@ public final class HealthSamplingJob extends JobService {
             alert(db, "Charging interruption", "Charging stopped while Android still reported external power.", time);
     }
 
-    private static void alert(SQLiteDatabase db, String label, String detail, long time) throws org.json.JSONException {
+    static void alert(SQLiteDatabase db, String label, String detail, long time) throws org.json.JSONException {
         try (Cursor cursor = db.rawQuery("SELECT payload FROM health_anomaly WHERE captured_at_ms >= ?",
             new String[]{Long.toString(time - 6L*3600000)})) {
             while (cursor.moveToNext()) if (label.equals(new JSONObject(cursor.getString(0)).optString("label"))) return;

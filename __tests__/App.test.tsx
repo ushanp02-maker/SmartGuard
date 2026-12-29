@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
-import { AppState, NativeModules, Text, TextInput } from 'react-native';
+import { AppState, NativeModules, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../App';
 import { IdentityScreen } from '../src/screens/Identity';
@@ -40,7 +40,7 @@ test('validates registration confirmation and email', () => {
   ).toBe('');
 });
 
-test('the demo login submits only the profile and remember preference', async () => {
+test('offline access is explicit and does not impersonate a cloud login', async () => {
   const submit = jest.fn();
   let tree!: ReactTestRenderer;
   await act(async () => {
@@ -50,14 +50,14 @@ test('the demo login submits only the profile and remember preference', async ()
       </SafeAreaProvider>,
     );
   });
-  const [email, password] = tree.root.findAllByType(TextInput);
-  await act(async () => {
-    email.props.onChangeText('viva@example.com');
-    password.props.onChangeText('test-password');
-  });
-  await act(async () => tree.root.findAllByType(Button)[0].props.onPress());
+  await act(async () =>
+    tree.root
+      .findAllByType(Button)
+      .find(item => item.props.label === 'Continue offline as guest')!
+      .props.onPress(),
+  );
   expect(submit).toHaveBeenCalledWith(
-    { name: 'viva', email: 'viva@example.com' },
+    { name: 'Guest', email: 'guest@local.invalid' },
     false,
   );
   await act(async () => tree.unmount());

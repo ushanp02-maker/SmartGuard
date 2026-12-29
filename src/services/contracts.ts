@@ -1,6 +1,7 @@
 import type { Measurements } from '../native/device';
 
-export type User = { name: string; email: string };
+import type { CloudSession } from './cloud';
+export type User = { name: string; email: string; cloud?: CloudSession };
 
 export interface Authentication {
   signIn(email: string, password: string): Promise<User>;

@@ -36,3 +36,9 @@ xcuserdata/
 **/.xcode.env.local
 **/Pods/
 /vendor/bundle/
+
+# Local server data and credentials
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env

@@ -1,5 +1,7 @@
 # SmartGuard AI
 
+**Final branch update:** See [FINAL_DEVELOPMENT.md](FINAL_DEVELOPMENT.md) for the current prediction models, configuration, cloud API, run instructions and limitations. The historical mid-viva details below describe the original milestone.
+
 **Buy Smart. Own Longer. Sell Confidently.**
 
 SmartGuard AI is an Android smartphone inspection, health monitoring and charger comparison app for the HDSE mid-viva. It uses Android-reported measurements, local Android hardware tests and explainable rules. It does not certify authenticity, provide manufacturer attestation, measure charger output at the wall, or run a trained machine-learning model.
@@ -26,7 +28,7 @@ For recognized models only, the app queries the [Wikidata API](https://www.wikid
 
 Exact model aliases select a reference; unlisted model numbers are unsupported. Manufacturer, brand, model number, chipset, physical RAM, storage and display are compared. The device product name and hardware identifier are shown as Android reports them. They are unavailable for comparison when the manufacturer has no comparable published value. A known hardware alias can identify the chipset if Android omits the SoC name. RAM comparisons allow for reserved memory. Storage uses Android’s device capacity when accessible and falls back to a wider tolerance for the app’s data volume. A listed screen resolution can match an Android-supported display mode even when a reduced mode is active. Rows show Matched, Mismatch detected, Further verification required, or Unavailable. For firmware, CPU ABI, system feature flags, cameras, and refresh rate, differences can require manual verification even without a firm mismatch. A consistency result requires at least five matches and at least one measured hardware specification. The derived commercial name is explicitly labelled as using existing identification evidence. These are comparisons of reported specifications and cannot establish authenticity.
 
-The A16 photo loader reads front and rear JPEGs only from the app’s packaged Android assets and performs no network lookup. The cloud proxy denied both Samsung’s page and its image CDN, so the official files are not included in this checkout. To package verified copies when available, place them at `android/app/src/main/assets/device-references/sm-a166b/front.jpg` and `android/app/src/main/assets/device-references/sm-a166b/rear.jpg` before the release build. On Windows, verify they are inside the APK with `jar tf android\app\build\outputs\apk\release\app-release.apk | Select-String 'device-references/sm-a166b'`. An unavailable photo is explicitly described as unavailable.
+The A16 photo loader reads front and rear JPEGs only from the app’s packaged Android assets and performs no network lookup. The previously contributed photos are now in the correct Android asset folder (their provenance has not been independently verified). To replace them with verified copies, use `android/app/src/main/assets/device-references/sm-a166b/front.jpg` and `android/app/src/main/assets/device-references/sm-a166b/rear.jpg` before the release build. On Windows, verify they are inside the APK with `jar tf android\app\build\outputs\apk\release\app-release.apk | Select-String 'device-references/sm-a166b'`. An unavailable photo is explicitly described as unavailable.
 
 IMEI is user-entered, validated for format and Luhn checksum, and kept only in the current form. SmartGuard links to the [TRCSL website](https://www.trc.gov.lk/). The official SMS instructions could not be verified in the cloud, so the app defers to the current official procedure.
 
@@ -60,7 +62,7 @@ Install Git, Node.js 22 LTS, JDK 17 and Android Studio. In SDK Manager install A
 Enable USB debugging on the phone, connect it by USB, accept its authorization prompt, and run:
 
 ```powershell
-git clone --branch feature/mid-viva-major-functionalities https://github.com/ushanp02-maker/SmartGuard.git
+git clone --branch vidura-final https://github.com/ushanp02-maker/SmartGuard.git
 cd SmartGuard
 npm ci
 npm run lint

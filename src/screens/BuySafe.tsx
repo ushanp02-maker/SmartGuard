@@ -33,7 +33,7 @@ import {
   Report,
   reportText,
 } from '../services/investment';
-import { bytes, format, Measurements } from '../native/device';
+import { bytes, deviceBridge, format, Measurements } from '../native/device';
 import { colors } from '../theme';
 
 export const diagnostics = [
@@ -559,6 +559,19 @@ export function ReportScreen({
             () => Alert.alert('Sharing unavailable'),
           )
         }
+      />
+      <Button
+        secondary
+        label="Export PDF / print"
+        onPress={() => {
+          try {
+            deviceBridge()
+              .printReport(content)
+              .catch(() => Alert.alert('PDF export unavailable'));
+          } catch {
+            Alert.alert('PDF export requires Android');
+          }
+        }}
       />
       {onSave && (
         <Button

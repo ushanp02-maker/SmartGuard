@@ -11,6 +11,11 @@ import {
   Row,
   styles,
 } from '../components/UI';
+import {
+  forecastHealth,
+  observedChargingSessions,
+  timeLabel,
+} from '../services/forecast';
 import { deviceBridge, Measurements, utilization } from '../native/device';
 import {
   batteryEstimate,
@@ -24,7 +29,14 @@ const ranges = [
   ['Weekly', 7],
   ['Monthly', 30],
 ] as const;
-const categories = ['Battery', 'Temperature', 'Memory', 'Storage'] as const;
+const categories = [
+  'Battery',
+  'Temperature',
+  'Memory',
+  'Storage',
+  'Voltage',
+  'Current',
+] as const;
 type Category = (typeof categories)[number];
 export const reading = (item: Measurements, category: Category) =>
   ({
@@ -32,12 +44,15 @@ export const reading = (item: Measurements, category: Category) =>
     Temperature: item.temperature,
     Memory: utilization(item.ramTotal, item.ramAvailable),
     Storage: utilization(item.storageTotal, item.storageAvailable),
+    Voltage: item.voltage,
+    Current: item.currentUa === undefined ? undefined : item.currentUa / 1000,
   }[category]);
 
 function useStored<T>(
   table: Parameters<typeof records>[0],
   days: number,
   limit: number,
+  refreshKey = 0,
 ) {
   const [items, setItems] = useState<T[]>([]);
   const [message, setMessage] = useState('Loading saved readings…');
@@ -45,21 +60,27 @@ function useStored<T>(
     useCallback(() => {
       let live = true;
       setItems([]);
-      setMessage('Loading saved readings…');
-      records<T>(table, Date.now() - days * 86400000, limit)
-        .then(values => {
-          if (live) {
-            setItems(values);
-            setMessage('No records for this period yet.');
-          }
-        })
-        .catch(() => {
-          if (live) setMessage('Saved readings could not be loaded.');
-        });
+      setMessage(
+        refreshKey ? 'Refreshing saved readings…' : 'Loading saved readings…',
+      );
+      const load = () =>
+        records<T>(table, Date.now() - days * 86400000, limit)
+          .then(values => {
+            if (live) {
+              setItems(values);
+              setMessage('No records for this period yet.');
+            }
+          })
+          .catch(() => {
+            if (live) setMessage('Saved readings could not be loaded.');
+          });
+      load();
+      const timer = setInterval(load, 60000);
       return () => {
         live = false;
+        clearInterval(timer);
       };
-    }, [table, days, limit]),
+    }, [table, days, limit, refreshKey]),
   );
   return { items, message };
 }
@@ -82,6 +103,7 @@ export function RealHistory() {
     .reverse()
     .map(item => reading(item, category))
     .filter((value): value is number => value !== undefined);
+  const chargingRuns = observedChargingSessions(items);
   const chart =
     values.length <= 12
       ? values
@@ -120,13 +142,56 @@ export function RealHistory() {
           <Chart
             label={`${category} · ${values.length} sampled records`}
             values={chart}
-            unit={category === 'Temperature' ? ' °C' : '%'}
+            unit={
+              category === 'Temperature'
+                ? ' °C'
+                : category === 'Voltage'
+                ? ' V'
+                : category === 'Current'
+                ? ' mA'
+                : '%'
+            }
           />
         ) : (
           <Text style={styles.body}>
             {items.length
               ? 'This measurement is unavailable for the selected period.'
               : message}
+          </Text>
+        )}
+      </Card>
+      <Card>
+        <Text style={styles.label}>Observed charging sessions</Text>
+        {chargingRuns.slice(0, 8).map(run => (
+          <Card key={run.start}>
+            <Row
+              label={new Date(run.start).toLocaleString()}
+              value={
+                run.complete ? 'Observed start and end' : 'Partial observation'
+              }
+            />
+            <Row
+              label="Observed duration"
+              value={
+                run.end === run.start
+                  ? 'Single reading'
+                  : timeLabel((run.end - run.start) / 3600000)
+              }
+            />
+            <Row
+              label="Battery change"
+              value={
+                run.percentageChange === undefined
+                  ? undefined
+                  : `${run.percentageChange} percentage points`
+              }
+            />
+            <Row label="Charging source" value={run.source} />
+          </Card>
+        ))}
+        {!chargingRuns.length && (
+          <Text style={styles.body}>
+            No recorded charging sessions in this range.
           </Text>
         )}
       </Card>
@@ -154,22 +219,114 @@ export function RealHistory() {
 }
 
 export function RuleInsights({ data }: { data: Measurements }) {
-  const { items, message } = useStored<Measurements>('health_sample', 1, 3100);
+  const [refresh, setRefresh] = useState(0);
+  const { items, message } = useStored<Measurements>(
+    'health_sample',
+    1,
+    3100,
+    refresh,
+  );
+  const longer = useStored<Measurements>('health_sample', 30, 120000, refresh);
   const samples =
     data.timestamp &&
     data.timestamp !== items[0]?.timestamp &&
     data.timestamp > (items[0]?.timestamp ?? 0)
       ? [data, ...items]
       : items;
+  const predictions = forecastHealth([...longer.items, ...samples]);
   const insights = healthInsights(samples.length ? samples : [data]);
   const charge = batteryEstimate(samples, true);
   const battery = batteryEstimate(samples, false);
   return (
     <Page>
       <Heading
-        title="Intelligent health insights"
-        subtitle="Rule-based analysis of Android measurements"
+        title="Predictive maintenance"
+        subtitle="Personalized trends learned from this phone’s recorded measurements"
       />
+      <Button
+        secondary
+        label="Refresh forecasts"
+        onPress={() => setRefresh(value => value + 1)}
+      />
+      <Card>
+        <Text style={styles.label}>Forecast evidence</Text>
+        <Row label="Recent samples" value={String(samples.length)} />
+        <Row label="Long-term samples" value={String(longer.items.length)} />
+        <Text style={styles.body}>
+          Crossing estimates are advisory risk thresholds, not exact dates of
+          component failure. The model checks held-out observations before
+          showing an estimate.
+        </Text>
+      </Card>
+      {predictions.map(item => (
+        <Card
+          key={item.id}
+          tone={
+            item.status === 'Risk forecast' ||
+            item.status === 'Threshold observed'
+              ? 'cream'
+              : undefined
+          }
+        >
+          <Text style={styles.label}>{item.title}</Text>
+          <Chip text={item.status} />
+          <Row
+            label="Latest measurement"
+            value={
+              item.current === undefined
+                ? undefined
+                : `${item.current.toFixed(1)} ${item.unit}`
+            }
+          />
+          <Row
+            label="Advisory threshold"
+            value={`${item.threshold} ${item.unit}`}
+          />
+          <Row
+            label="Samples / observed span"
+            value={`${item.count} / ${
+              item.spanHours > 0 ? timeLabel(item.spanHours) : '0 min'
+            }`}
+          />
+          {item.etaHours !== undefined && (
+            <>
+              <Row
+                label="Estimated time to threshold"
+                value={timeLabel(item.etaHours)}
+              />
+              <Row
+                label="Estimated crossing"
+                value={new Date(
+                  Date.now() + item.etaHours * 3600000,
+                ).toLocaleString()}
+              />
+              {item.range && (
+                <Row
+                  label="Sensitivity window"
+                  value={`${timeLabel(item.range[0])} – ${timeLabel(
+                    item.range[1],
+                  )}`}
+                />
+              )}
+            </>
+          )}
+          {item.slope !== undefined && (
+            <Row
+              label="Learned trend / hour"
+              value={`${item.slope.toFixed(2)} ${item.unit}`}
+            />
+          )}
+          {item.validationMae !== undefined && (
+            <Row
+              label="Held-out mean error"
+              value={`${item.validationMae.toFixed(2)} ${item.unit}`}
+            />
+          )}
+          <Text style={styles.body}>{item.reason}</Text>
+          <Text style={styles.body}>{item.recommendation}</Text>
+        </Card>
+      ))}
+      <Heading title="Observed health warnings" />
       {!insights.length && (
         <Card>
           <Text style={styles.body}>
@@ -329,8 +486,8 @@ export function MonitoringControls() {
         onPress={setSampling}
       />
       <Text style={styles.body}>
-        Android schedules deferred work roughly every 30 minutes. Battery
-        restrictions and Doze can delay it.
+        Android schedules deferred work at a requested 15-minute interval.
+        Battery restrictions and Doze can delay it.
       </Text>
       <Button
         secondary
@@ -383,7 +540,15 @@ export function RecordedTrend({ category }: { category: Category }) {
         <Chart
           label={`Recorded ${category.toLowerCase()} readings`}
           values={values}
-          unit={category === 'Temperature' ? ' °C' : '%'}
+          unit={
+            category === 'Temperature'
+              ? ' °C'
+              : category === 'Voltage'
+              ? ' V'
+              : category === 'Current'
+              ? ' mA'
+              : '%'
+          }
         />
       ) : (
         <Text style={styles.body}>

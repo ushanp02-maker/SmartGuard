@@ -68,9 +68,9 @@ export function Settings({
       <Card>
         <Text style={styles.label}>Data and privacy</Text>
         <Text style={styles.body}>
-          Live measurements stay on this device and are kept in memory during
-          the app session. A remembered demo profile stores only the name and
-          email locally.
+          Measurements are saved locally. Cloud uploads occur only when you
+          explicitly sync while signed in. Local health history belongs to this
+          installation, not an individual account.
         </Text>
       </Card>
       <Card>
@@ -82,7 +82,9 @@ export function Settings({
       <Card tone="rose">
         <Shield size={40} />
         <Text style={styles.label}>About SmartGuard AI</Text>
-        <Text style={styles.body}>HDSE final project · Milestone 1</Text>
+        <Text style={styles.body}>
+          HDSE final project · final development branch
+        </Text>
       </Card>
       {controls}
       <Button
@@ -90,7 +92,7 @@ export function Settings({
         onPress={() =>
           Alert.alert(
             'Log out?',
-            'Your remembered demo profile will be cleared.',
+            'Your session and remembered offline profile will be cleared.',
             [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Log out', onPress: logout },

@@ -266,6 +266,43 @@ public final class DeviceHealthModule extends ReactContextBaseJavaModule {
         promise.resolve(images);
     }
 
+    @ReactMethod
+    public void forecastAlert(String title, String detail, Promise promise) {
+        if (title.length() > 100 || detail.length() > 400) { promise.reject("FORECAST_FAILED", "Invalid forecast alert"); return; }
+        Context context = getReactApplicationContext();
+        try (HealthHistoryDatabase db = new HealthHistoryDatabase(context)) {
+            HealthSamplingJob.alert(db.getWritableDatabase(), "Forecast: " + title, detail, System.currentTimeMillis());
+            HealthSamplingJob.postLatest(context);
+            promise.resolve(null);
+        } catch (Exception failure) { promise.reject("FORECAST_FAILED", "Could not store forecast alert", failure); }
+    }
+
+    @ReactMethod
+    public void installationId(Promise promise) {
+        android.content.SharedPreferences prefs = getReactApplicationContext().getSharedPreferences("smartguard_installation", Context.MODE_PRIVATE);
+        String id = prefs.getString("id", null);
+        if (id == null) {
+            id = java.util.UUID.randomUUID().toString();
+            prefs.edit().putString("id", id).apply();
+        }
+        promise.resolve(id);
+    }
+
+    @ReactMethod
+    public void printReport(String text, Promise promise) {
+        android.app.Activity activity = getCurrentActivity();
+        if (activity == null) { promise.reject("PRINT_FAILED", "No active screen"); return; }
+        activity.runOnUiThread(() -> {
+            try {
+                android.print.PrintManager manager = (android.print.PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+                if (manager == null) { promise.reject("PRINT_FAILED", "Print service unavailable"); return; }
+                manager.print("SmartGuard inspection", new InspectionPrintAdapter(activity, text),
+                    new android.print.PrintAttributes.Builder().setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4).build());
+                promise.resolve(null);
+            } catch (RuntimeException failure) { promise.reject("PRINT_FAILED", "Could not open Android print dialog", failure); }
+        });
+    }
+
     private static void readBattery(Intent battery, WritableMap result) {
         int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
