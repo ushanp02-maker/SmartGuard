@@ -1,6 +1,7 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { Illustration, Shield } from '../components/Art';
+import { summarizeTemperatures } from '../services/monitoringInsights';
 import {
   Button,
   Card,
@@ -216,6 +217,7 @@ export function DetailScreen({
     ['Moderate', 'Severe', 'Critical', 'Emergency', 'Shutdown'].includes(
       data.thermal,
     );
+    const temperatureSummary = summarizeTemperatures(history);
   const memory = kind === 'Memory';
   return (
     <Page refresh={monitor.refresh} pending={monitor.pending} bottom>
@@ -294,6 +296,38 @@ export function DetailScreen({
               unit=" °C"
             />
           </Card>
+          {temperatureSummary ? (
+  <Card>
+    <Text style={styles.label}>Temperature Summary</Text>
+
+    <Row
+      label="Minimum temperature"
+      value={`${temperatureSummary.minimum} °C`}
+    />
+
+    <Row
+      label="Maximum temperature"
+      value={`${temperatureSummary.maximum} °C`}
+    />
+
+    <Row
+      label="Average temperature"
+      value={`${temperatureSummary.average} °C`}
+    />
+
+    <Row
+      label="Total readings"
+      value={String(temperatureSummary.count)}
+    />
+  </Card>
+) : (
+  <Card>
+    <Text style={styles.label}>Temperature Summary</Text>
+    <Text style={styles.body}>
+      Waiting for temperature readings.
+    </Text>
+  </Card>
+)}
           <Card tone={thermalWarning ? 'cream' : 'white'}>
             <Text style={styles.label}>
               {thermalWarning
