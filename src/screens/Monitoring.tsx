@@ -1,7 +1,10 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { Illustration, Shield } from '../components/Art';
-import { summarizeTemperatures } from '../services/monitoringInsights';
+import {
+  summarizeTemperatures,
+  getThermalGuidance,
+} from '../services/monitoringInsights';
 import {
   Button,
   Card,
@@ -218,6 +221,7 @@ export function DetailScreen({
       data.thermal,
     );
     const temperatureSummary = summarizeTemperatures(history);
+    const thermalGuidance = getThermalGuidance(data.thermal);
   const memory = kind === 'Memory';
   return (
     <Page refresh={monitor.refresh} pending={monitor.pending} bottom>
@@ -278,17 +282,36 @@ export function DetailScreen({
       )}
       {kind === 'Thermal' && (
         <>
-          <Card tone="rose">
-            <Text
-              style={
-                data.temperature === undefined ? styles.label : styles.number
-              }
-            >
-              {format(data.temperature, ' °C')}
-            </Text>
-            <Text style={styles.label}>Battery temperature</Text>
-            <Row label="Android thermal status" value={data.thermal} />
-          </Card>
+         <Card tone="rose">
+  <Text
+    style={
+      data.temperature === undefined ? styles.label : styles.number
+    }
+  >
+    {format(data.temperature, ' °C')}
+  </Text>
+
+  <Text style={styles.label}>Battery temperature</Text>
+
+  <Row label="Android thermal status" value={data.thermal} />
+</Card>
+<Card
+  tone={
+    thermalGuidance.level === 'critical'
+      ? 'rose'
+      : thermalGuidance.level === 'warning'
+        ? 'cream'
+        : 'white'
+  }
+>
+  <Text style={styles.label}>
+    {thermalGuidance.title}
+  </Text>
+
+  <Text style={styles.body}>
+    {thermalGuidance.message}
+  </Text>
+</Card>
           <Card>
             <Chart
               values={history}

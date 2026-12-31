@@ -1,5 +1,8 @@
 
-import { summarizeTemperatures } from '../src/services/monitoringInsights';
+import { summarizeTemperatures,
+         getThermalGuidance, }
+   from '../src/services/monitoringInsights';
+
 
 describe('summarizeTemperatures', () => {
   test('calculates minimum, maximum and average temperatures', () => {
@@ -40,4 +43,39 @@ describe('summarizeTemperatures', () => {
       count: 2,
     });
   });
+  describe('getThermalGuidance', () => {
+  it('returns normal guidance for normal status', () => {
+    const result = getThermalGuidance('Normal');
+
+    expect(result.level).toBe('normal');
+    expect(result.title).toBe('Temperature guidance');
+  });
+
+  it('returns a warning for moderate thermal status', () => {
+    const result = getThermalGuidance('Moderate');
+
+    expect(result.level).toBe('warning');
+    expect(result.title).toBe('Moderate thermal warning');
+  });
+
+  it('returns critical guidance for severe thermal status', () => {
+    const result = getThermalGuidance('Severe');
+
+    expect(result.level).toBe('critical');
+    expect(result.title).toBe('High thermal warning');
+  });
+
+  it('returns critical guidance for emergency thermal status', () => {
+    const result = getThermalGuidance('Emergency');
+
+    expect(result.level).toBe('critical');
+    expect(result.title).toBe('Critical thermal condition');
+  });
+
+  it('handles an undefined thermal status', () => {
+    const result = getThermalGuidance(undefined);
+
+    expect(result.level).toBe('normal');
+  });
+});
 });
